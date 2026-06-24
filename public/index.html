@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GVCS 학습 관리 시스템</title>
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js"></script>
+  
+  <script defer src="/__/firebase/12.10.0/firebase-app-compat.js"></script>
+  <script defer src="/__/firebase/12.10.0/firebase-auth-compat.js"></script>
+  <script defer src="/__/firebase/12.10.0/firebase-database-compat.js"></script>
+  <script defer src="/__/firebase/init.js"></script>
+
+  <style>
+    body, html {
+      font-family: 'Segoe UI', sans-serif;
+      background-color: #f4f1ea;
+      color: #333;
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .paper-card {
+      background: #ffffff;
+      border: 1px solid #e5e0d8;
+      box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+    }
+
+    .hidden { display: none !important; }
+
+    .fc-day-other, .fc-multimonth-day-other {
+      background-color: #ffffff !important;
+    }
+
+    .fc-daygrid-day-number {
+      text-decoration: none !important;
+      color: #333 !important;
+    }
+    
+    .fc-toolbar-chunk {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .fc-fullTimetable-button,
+    .fc-addEvent-button { 
+      font-weight: bold !important;
+      border-radius: 6px !important;
+      padding: 5px 15px !important;
+      transition: 0.2s;
+      font-size: 0.9rem !important;
+      color: white !important;
+    }
+
+    .fc-fullTimetable-button { background-color: #1f2937 !important; border-color: #1f2937 !important; }
+    .fc-fullTimetable-button:hover { background-color: #000000 !important; }
+    .fc-addEvent-button { background-color: #4f46e5 !important; border-color: #4f46e5 !important; }
+    .fc-addEvent-button:hover { background-color: #3730a3 !important; }
+
+    .todo-item.completed span { text-decoration: line-through; color: #9ca3af; }
+    .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+    [contenteditable="true"]:empty:before { content: attr(placeholder); color: #9ca3af; pointer-events: none; display: block; }
+  </style>
+</head>
+<body>
+
+  <div id="login-screen" class="fixed inset-0 flex items-center justify-center bg-[#eae7e0] z-50">
+    <div class="paper-card w-full max-w-sm p-8 rounded-xl text-center">
+      <div class="mb-4 italic text-gray-500 font-serif text-lg">GVCS Portal</div>
+      <h1 class="text-3xl font-bold text-gray-800 mb-10">Study Planner</h1>
+      <button id="btn-login" class="w-full py-3 bg-gray-800 text-white rounded-lg font-medium hover:bg-black transition shadow-lg">Google 로그인</button>
+    </div>
+  </div>
+
+  <div id="main-screen" class="hidden h-screen p-4 flex flex-col relative">
+    <div class="absolute top-4 right-6 z-10 flex items-center gap-3">
+      <select id="admin-role-selector" class="hidden text-xs bg-white border border-indigo-500 rounded px-2 py-1.5 shadow-sm focus:outline-none font-bold text-indigo-700 cursor-pointer">
+        <option value="student">🎓 학생 모드 뷰</option>
+        <option value="teacher">👨‍🏫 선생님 모드 뷰</option>
+      </select>
+      
+      <h2 class="text-sm font-bold text-gray-700 mr-2"></h2> 
+      <button id="btn-logout" class="text-gray-500 hover:text-red-500 text-xs font-bold uppercase tracking-wider bg-white px-3 py-1 rounded shadow-sm border border-gray-200">Sign Out</button>
+    </div>
+
+    <div id="student-dashboard" class="w-full max-w-[1400px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1 min-h-0 pt-6">
+      <div class="lg:col-span-3 flex flex-col gap-6 h-full min-h-0">
+        <div class="paper-card p-5 rounded-xl flex-shrink-0">
+          <h2 class="text-lg font-bold mb-3 flex items-center gap-2">🕒 Upcoming</h2>
+          <div id="d-day-container" class="space-y-2"></div>
+        </div>
+
+        <div class="paper-card p-5 rounded-xl flex-1 flex flex-col min-h-0">
+          <h2 class="text-lg font-bold mb-3">📝 Study Plan</h2>
+          <div class="flex items-center gap-2 mb-4 pr-2">
+            <input type="date" id="todo-date" class="border-b-2 border-gray-200 focus:border-gray-800 outline-none p-1 bg-transparent transition text-xs text-gray-600 w-[100px] cursor-pointer shrink-0" title="날짜 지정">
+            <input type="text" id="todo-input" class="flex-1 min-w-0 border-b-2 border-gray-200 focus:border-gray-800 outline-none p-1 bg-transparent transition text-sm" placeholder="할 일 입력...">
+            <button id="btn-add-todo" class="bg-gray-800 text-white px-3 py-1 rounded hover:bg-black transition shrink-0">+</button>
+          </div>
+          <ul id="todo-list" class="flex-1 grid grid-cols-1 gap-2 overflow-y-auto custom-scrollbar pr-2 items-start content-start"></ul>
+        </div>
+      </div>
+
+      <div class="lg:col-span-9 flex flex-col h-full min-h-0 min-w-0 relative bg-white paper-card rounded-xl p-4 shadow-sm overflow-hidden">
+        <div id="calendar-view" class="flex flex-col h-full min-h-0 min-w-0 w-full">
+          <div id="calendar" class="flex-1 min-h-0 min-w-0 w-full overflow-y-auto overflow-x-auto"></div>
+        </div>
+
+        <div id="full-timetable-view" class="hidden flex-col h-full min-h-0 w-full">
+          <div class="flex justify-between items-center mb-4 flex-shrink-0">
+            <button class="btn-back-calendar px-4 py-2 bg-gray-100 border border-gray-300 rounded-md hover:bg-gray-200 text-sm font-semibold transition">← 달력으로</button>
+            <h3 class="text-xl font-bold text-gray-800 flex items-center gap-3">
+              시간표 및 수강신청
+              <span id="full-save-status" class="text-xs font-normal text-green-600 bg-green-50 px-2 py-0.5 rounded border border-green-200 opacity-0 transition-opacity duration-300">자동 저장됨</span>
+            </h3>
+            <div class="w-[104px]"></div>
+          </div>
+          
+          <div class="flex-1 flex flex-col gap-4 min-h-0">
+            <div class="flex-none overflow-y-auto custom-scrollbar border border-gray-200 rounded-lg bg-white w-full shadow-sm">
+              <table class="w-full border-collapse table-fixed min-w-full">
+                <thead class="sticky top-0 bg-gray-100 shadow-sm z-10">
+                  <tr class="text-gray-700">
+                    <th class="border border-gray-300 p-1 w-16 text-xs">시간</th>
+                    <th class="border border-gray-300 p-1 w-1/5 text-blue-700 text-xs">월</th>
+                    <th class="border border-gray-300 p-1 w-1/5 text-xs">화</th>
+                    <th class="border border-gray-300 p-1 w-1/5 text-xs">수</th>
+                    <th class="border border-gray-300 p-1 w-1/5 text-xs">목</th>
+                    <th class="border border-gray-300 p-1 w-1/5 text-blue-700 text-xs">금</th>
+                  </tr>
+                </thead>
+                <tbody id="full-timetable-body"></tbody>
+              </table>
+            </div>
+
+            <div class="flex-1 flex flex-col bg-white border border-gray-200 rounded-lg shadow-sm min-h-0 w-full">
+              <div class="bg-gray-100 px-4 py-2 border-b border-gray-200 rounded-t-lg flex-none">
+                <h4 class="font-bold text-gray-800 flex items-center gap-2">📚 선택과목 수강신청</h4>
+                <p class="text-[10px] text-gray-500 mt-0.5 leading-tight">과목을 클릭하여 신청/취소하세요. 시간표에 즉시 반영됩니다.</p>
+              </div>
+              <div id="course-list-container" class="flex-1 overflow-y-auto p-3 custom-scrollbar bg-gray-50 grid grid-cols-1 gap-3"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="teacher-dashboard" class="hidden w-full max-w-[1400px] mx-auto grid-cols-1 lg:grid-cols-12 gap-6 flex-1 min-h-0 pt-6">
+        <div class="lg:col-span-8 flex flex-col gap-4 h-full min-h-0 paper-card p-5 rounded-xl">
+            <h2 class="text-xl font-bold text-gray-800 mb-2">👨‍🏫 학년별 학생 관리</h2>
+            <div id="teacher-grade-tabs" class="flex flex-wrap gap-2 mb-2"></div>
+            <div id="teacher-student-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 overflow-y-auto custom-scrollbar p-2 content-start">
+            </div>
+        </div>
+
+        <div class="lg:col-span-4 flex flex-col gap-6 h-full min-h-0">
+            <div class="paper-card p-5 rounded-xl flex-shrink-0">
+                <h2 class="text-lg font-bold mb-3 flex items-center gap-2">📅 학사 일정</h2>
+                <div id="teacher-d-day-container" class="space-y-2 max-h-[160px] overflow-y-auto custom-scrollbar"></div>
+            </div>
+
+            <div class="paper-card p-5 rounded-xl flex-1 flex flex-col min-h-0">
+                <h2 class="text-lg font-bold mb-3 flex items-center justify-between">
+                    <span>📚 학생 수강 목록</span>
+                    <button id="btn-close-teacher-tt" class="hidden px-2 py-1 bg-gray-100 text-gray-600 rounded text-xs hover:bg-gray-200 transition">✖ 닫기</button>
+                </h2>
+                <div id="teacher-selected-student" class="text-sm text-gray-500 mb-3 bg-gray-50 p-2 rounded text-center border border-gray-100">
+                    왼쪽에서 학생을 선택해주세요.
+                </div>
+                <div id="teacher-student-timetable" class="flex-1 overflow-y-auto custom-scrollbar p-2 rounded">
+                </div>
+            </div>
+        </div>
+    </div>
+  </div>
+
+  <div id="event-modal" class="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-[60] hidden">
+    <div class="paper-card w-full max-w-sm p-6 rounded-xl relative shadow-2xl">
+      <h2 class="text-xl font-bold mb-4 text-gray-800">개인 일정 추가</h2>
+      <div class="mb-4">
+        <label class="block text-sm font-semibold text-gray-700 mb-1">날짜 선택</label>
+        <input type="date" id="event-date" class="w-full border border-gray-300 p-3 rounded-md focus:outline-none focus:border-indigo-500 transition text-lg cursor-pointer">
+      </div>
+      <div class="mb-4">
+        <label class="block text-sm font-semibold text-gray-700 mb-1">시간 선택</label>
+        <div class="grid grid-cols-3 gap-2">
+          <select id="event-ampm" class="w-full border border-gray-300 p-3 rounded-md focus:outline-none focus:border-indigo-500 transition text-base cursor-pointer">
+            <option value="AM">오전</option><option value="PM">오후</option>
+          </select>
+          <select id="event-hour" class="w-full border border-gray-300 p-3 rounded-md focus:outline-none focus:border-indigo-500 transition text-base cursor-pointer"></select>
+          <select id="event-minute" class="w-full border border-gray-300 p-3 rounded-md focus:outline-none focus:border-indigo-500 transition text-base cursor-pointer"></select>
+        </div>
+      </div>
+      <div class="mb-6">
+        <label class="block text-sm font-semibold text-gray-700 mb-1">일정 내용</label>
+        <input type="text" id="event-title" class="w-full border border-gray-300 p-3 rounded-md focus:outline-none focus:border-indigo-500 transition text-base" placeholder="예: 수학 학원 보강">
+      </div>
+      <div class="flex justify-end gap-2">
+        <button id="btn-close-modal" class="px-4 py-2 bg-gray-100 text-gray-700 border border-gray-300 rounded-md hover:bg-gray-200 transition font-medium">취소</button>
+        <button id="btn-save-event" class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition font-medium shadow-sm">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

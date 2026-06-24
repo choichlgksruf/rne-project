@@ -1,0 +1,11 @@
+{
+  "hosting": {
+    "site": "gvcs-study-planner",
+    "public": "public",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ]
+  }
+}
